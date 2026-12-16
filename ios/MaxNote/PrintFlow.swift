@@ -19,7 +19,7 @@ struct PrintOptions {
     var lines = 4           // 解答题留白行数
     var nameLine = true
     var group = 1           // 0 不分 1 按科目+题型分开
-    var groupPage = true    // 分类之间另起一页
+    var groupPage = false   // 分类之间另起一页（默认连着排，省纸）
 
     /// 上次用的版式记在本机
     static func load() -> PrintOptions {
@@ -117,9 +117,9 @@ enum PDFMaker {
                 let f = attr("\(pageNo)", small, .gray)
                 f.draw(at: CGPoint(x: (page.width - f.size().width) / 2, y: page.height - margin + 10))
             }
-            /// 图按原图分辨率画进 PDF（不缩小再放大），宽不超过栏宽、高不超过 230pt
+            /// 图按原图分辨率画进 PDF（不缩小再放大），宽不超过栏宽、高不超过 140pt
             func picSize(_ im: UIImage, _ w: CGFloat) -> CGSize {
-                let s = min(1, w / max(im.size.width, 1), 230 / max(im.size.height, 1))
+                let s = min(1, w / max(im.size.width, 1), 140 / max(im.size.height, 1))
                 return CGSize(width: im.size.width * s, height: im.size.height * s)
             }
             func place(_ blk: Blk) {

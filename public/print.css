@@ -17,7 +17,7 @@
 .sheet .qm{font-size:.72em;color:#777;margin-bottom:.6mm}.sheet .qs{white-space:pre-wrap;overflow-wrap:anywhere}
 .sheet .qo{display:grid;gap:.6mm 5mm;margin-top:1.4mm}.sheet .qo.two{grid-template-columns:1fr 1fr}
 .sheet .qfig{margin:2mm 0;text-align:center}.sheet .qfig canvas,.sheet .qfig img,.sheet .qfig svg{max-width:100%;height:auto}
-.sheet .qimg{display:block;max-width:100%;max-height:95mm;width:auto;height:auto;object-fit:contain;margin:2mm auto;image-rendering:auto}
+.sheet .qimg{display:block;max-width:100%;max-height:58mm;width:auto;height:auto;object-fit:contain;margin:2mm auto;image-rendering:auto}
 .sheet .gh{font-size:1.15em;font-weight:700;margin:0 0 3mm;padding:1mm 0 1.5mm;border-bottom:1px solid #111;break-after:avoid}
 .sheet .gh small{font-weight:400;color:#666;margin-left:2mm;font-size:.8em}
 .sheet .ln{height:8.5mm;border-bottom:.7px solid #999}.sheet .box{height:46mm;border:.8px dashed #999;border-radius:1mm;margin-top:2mm}
@@ -37,3 +37,4 @@
 }
 
 #planbox .row{display:flex;gap:8px;align-items:center}#planbox .row input{min-width:0}#planbox .mute{margin-top:6px;font-size:13px}
+.sheet .qfig canvas,.sheet .qfig img,.sheet .qfig svg{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important}
