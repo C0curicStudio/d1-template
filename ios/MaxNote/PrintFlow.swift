@@ -6,6 +6,9 @@ import UniformTypeIdentifiers
 struct PItem {
     let subject: String, topic: String, stem: String, type: String, tag: String, explanation: String
     let options: [String], answer: [String]
+    var imgs: [UIImage] = []   // 题目配图（原图）
+    var fig: UIImage? = nil    // 题图（画板描述画成高分辨率图）
+    var group = ""             // 分类标题（空 = 不分）
 }
 
 struct PrintOptions {
@@ -15,6 +18,8 @@ struct PrintOptions {
     var answers = 2         // 0 不带 1 题后 2 末页答案
     var lines = 4           // 解答题留白行数
     var nameLine = true
+    var group = 1           // 0 不分 1 按科目+题型分开
+    var groupPage = true    // 分类之间另起一页
 
     /// 上次用的版式记在本机
     static func load() -> PrintOptions {
@@ -23,11 +28,13 @@ struct PrintOptions {
         guard u.object(forKey: "po.cols") != nil else { return o }
         o.title = u.string(forKey: "po.title") ?? o.title; o.cols = u.integer(forKey: "po.cols"); o.size = u.integer(forKey: "po.size")
         o.answers = u.integer(forKey: "po.answers"); o.lines = u.integer(forKey: "po.lines"); o.nameLine = u.bool(forKey: "po.name")
+        if u.object(forKey: "po.group") != nil { o.group = u.integer(forKey: "po.group"); o.groupPage = u.bool(forKey: "po.gpage") }
         return o
     }
     func save() {
         let u = UserDefaults.standard
         u.set(title, forKey: "po.title"); u.set(cols, forKey: "po.cols"); u.set(size, forKey: "po.size"); u.set(answers, forKey: "po.answers"); u.set(lines, forKey: "po.lines"); u.set(nameLine, forKey: "po.name")
+        u.set(group, forKey: "po.group"); u.set(groupPage, forKey: "po.gpage")
     }
 }
 
@@ -50,22 +57,37 @@ enum PDFMaker {
             ceil(a.boundingRect(with: CGSize(width: w, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height)
         }
 
-        var blocks: [(NSAttributedString, Int)] = []
         let numW: CGFloat = 22
-        for it in items {
-            let m = NSMutableAttributedString()
-            m.append(attr([it.subject, it.topic].filter { !$0.isEmpty }.joined(separator: " · ") + "\n", small, .gray))
-            m.append(attr(plain(it.stem), body))
-            if !it.options.isEmpty { m.append(attr("\n" + it.options.map { plain($0) }.joined(separator: "\n"), body)) }
-            if o.answers == 1 { m.append(attr("\n答案：" + plain(it.answer.joined(separator: " / ")) + (it.explanation.isEmpty ? "" : "　解析：" + plain(it.explanation)), small, .darkGray)) }
-            let drawTag = ["作图", "函数", "电路", "光路", "受力"].contains(it.tag)
-            let lines = (it.type == "short" && !drawTag) ? o.lines : (drawTag ? 6 : 0)
-            blocks.append((m, lines))
+        // 先按分类排好：每组一个标题，组内题号重新从 1 数
+        var order: [String] = []
+        var byGroup: [String: [PItem]] = [:]
+        for it in items { if byGroup[it.group] == nil { order.append(it.group) }; byGroup[it.group, default: []].append(it) }
+        let CN = Array("一二三四五六七八九十")
+        func headLabel(_ name: String, _ gi: Int) -> String { name.isEmpty ? "" : "\(gi < CN.count ? String(CN[gi]) : String(gi + 1))、\(name)" }
+
+        struct Blk { let text: NSAttributedString; let lines: Int; let pics: [UIImage]; let num: String?; let isHead: Bool }
+        var blocks: [Blk] = []
+        var ans: [Blk] = []
+        for (gi, name) in order.enumerated() {
+            let list = byGroup[name] ?? []
+            if !name.isEmpty { blocks.append(Blk(text: attr(headLabel(name, gi) + "　\(list.count) 题", UIFont.boldSystemFont(ofSize: base + 2)), lines: 0, pics: [], num: nil, isHead: true)) }
+            for (i, it) in list.enumerated() {
+                let m = NSMutableAttributedString()
+                m.append(attr([it.subject, it.topic].filter { !$0.isEmpty }.joined(separator: " · ") + "\n", small, .gray))
+                m.append(attr(plain(it.stem), body))
+                if !it.options.isEmpty { m.append(attr("\n" + it.options.map { plain($0) }.joined(separator: "\n"), body)) }
+                if o.answers == 1 { m.append(attr("\n答案：" + plain(it.answer.joined(separator: " / ")) + (it.explanation.isEmpty ? "" : "　解析：" + plain(it.explanation)), small, .darkGray)) }
+                let drawTag = ["作图", "函数", "电路", "光路", "受力"].contains(it.tag)
+                let lines = (it.type == "short" && !drawTag) ? o.lines : (drawTag ? 6 : 0)
+                blocks.append(Blk(text: m, lines: lines, pics: (it.fig.map { [$0] } ?? []) + it.imgs, num: "\(i + 1).", isHead: false))
+            }
         }
-        var ans: [NSAttributedString] = []
         if o.answers == 2 {
-            for (i, it) in items.enumerated() {
-                ans.append(attr("\(i + 1). " + plain(it.answer.joined(separator: " / ")) + (it.explanation.isEmpty ? "" : "\n    解析：" + plain(it.explanation)), body))
+            for (gi, name) in order.enumerated() {
+                if !name.isEmpty { ans.append(Blk(text: attr(headLabel(name, gi), UIFont.boldSystemFont(ofSize: base + 1)), lines: 0, pics: [], num: nil, isHead: true)) }
+                for (i, it) in (byGroup[name] ?? []).enumerated() {
+                    ans.append(Blk(text: attr("\(i + 1). " + plain(it.answer.joined(separator: " / ")) + (it.explanation.isEmpty ? "" : "\n    解析：" + plain(it.explanation)), body), lines: 0, pics: [], num: nil, isHead: false))
+                }
             }
         }
 
@@ -95,29 +117,47 @@ enum PDFMaker {
                 let f = attr("\(pageNo)", small, .gray)
                 f.draw(at: CGPoint(x: (page.width - f.size().width) / 2, y: page.height - margin + 10))
             }
-            func place(_ text: NSAttributedString, numLabel: String?, extraLines: Int = 0) {
+            /// 图按原图分辨率画进 PDF（不缩小再放大），宽不超过栏宽、高不超过 230pt
+            func picSize(_ im: UIImage, _ w: CGFloat) -> CGSize {
+                let s = min(1, w / max(im.size.width, 1), 230 / max(im.size.height, 1))
+                return CGSize(width: im.size.width * s, height: im.size.height * s)
+            }
+            func place(_ blk: Blk) {
+                let numLabel = blk.num
                 let w = colW - (numLabel == nil ? 0 : numW)
-                let h = height(text, w) + CGFloat(extraLines) * 24 + 12
+                let th = height(blk.text, w)
+                let picsH = blk.pics.reduce(CGFloat(0)) { $0 + picSize($1, w).height + 6 }
+                let h = th + picsH + CGFloat(blk.lines) * 24 + 12
                 if y + h > page.height - margin - 6 {
                     if col + 1 < o.cols { col += 1; y = pageTop } else { newPage() }
                 }
                 let x = margin + CGFloat(col) * (colW + gap)
+                let tx = x + (numLabel == nil ? 0 : numW)
                 if let n = numLabel { attr(n, bold).draw(at: CGPoint(x: x, y: y)) }
-                text.draw(with: CGRect(x: x + (numLabel == nil ? 0 : numW), y: y, width: w, height: height(text, w) + 2), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-                var yy = y + height(text, w) + 4
-                if extraLines > 0 {
+                blk.text.draw(with: CGRect(x: tx, y: y, width: w, height: th + 2), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+                var yy = y + th + 4
+                for im in blk.pics {
+                    let sz = picSize(im, w)
+                    im.draw(in: CGRect(x: tx + (w - sz.width) / 2, y: yy, width: sz.width, height: sz.height))
+                    yy += sz.height + 6
+                }
+                if blk.lines > 0 {
                     let g = ctx.cgContext
                     g.setStrokeColor(UIColor.lightGray.cgColor); g.setLineWidth(0.6)
-                    for _ in 0..<extraLines { yy += 24; g.move(to: CGPoint(x: x + (numLabel == nil ? 0 : numW), y: yy)); g.addLine(to: CGPoint(x: x + colW, y: yy)); g.strokePath() }
+                    for _ in 0..<blk.lines { yy += 24; g.move(to: CGPoint(x: tx, y: yy)); g.addLine(to: CGPoint(x: x + colW, y: yy)); g.strokePath() }
                 }
                 y += h
             }
             newPage(first: true)
-            for (i, b) in blocks.enumerated() { place(b.0, numLabel: "\(i + 1).", extraLines: b.1) }
+            var firstBlk = true
+            for b in blocks {
+                if b.isHead && !firstBlk && o.groupPage { newPage() }
+                place(b); firstBlk = false
+            }
             if !ans.isEmpty {
                 newPage()
-                place(attr("参考答案与解析", UIFont.boldSystemFont(ofSize: base + 3)), numLabel: nil)
-                for a in ans { place(a, numLabel: nil) }
+                place(Blk(text: attr("参考答案与解析", UIFont.boldSystemFont(ofSize: base + 3)), lines: 0, pics: [], num: nil, isHead: false))
+                for a in ans { place(a) }
             }
         }
         return PDFDocument(data: data)
@@ -159,7 +199,7 @@ struct PrintFlow: View {
     @State private var full = false
 
     private var items: [J] { (source == 0 ? bank : wrong).obj.arr("items") }
-    private var signature: String { "\(selection.sorted())|\(opt.title)|\(opt.cols)|\(opt.size)|\(opt.answers)|\(opt.lines)|\(opt.nameLine)" }
+    private var signature: String { "\(selection.sorted())|\(opt.title)|\(opt.cols)|\(opt.size)|\(opt.answers)|\(opt.lines)|\(opt.nameLine)|\(opt.group)|\(opt.groupPage)" }
 
     var body: some View {
         NavigationStack {
@@ -201,6 +241,8 @@ struct PrintFlow: View {
                         Picker("字号", selection: $opt.size) { Text("小").tag(1); Text("中").tag(2); Text("大").tag(3) }.pickerStyle(.segmented)
                         Picker("答案", selection: $opt.answers) { Text("不带").tag(0); Text("题后").tag(1); Text("末页").tag(2) }.pickerStyle(.segmented)
                         Picker("解答留白", selection: $opt.lines) { Text("不留").tag(0); Text("3 行").tag(3); Text("5 行").tag(5); Text("8 行").tag(8) }.pickerStyle(.segmented)
+                        Picker("分类", selection: $opt.group) { Text("不分").tag(0); Text("科目+题型").tag(1) }.pickerStyle(.segmented)
+                        if opt.group != 0 { Picker("分类之间", selection: $opt.groupPage) { Text("另起一页").tag(true); Text("连着排").tag(false) }.pickerStyle(.segmented) }
                         Toggle("姓名 / 日期栏", isOn: $opt.nameLine).tint(Color.brand)
                     }
                     .listRowBackground(Color.card)
@@ -286,7 +328,14 @@ struct PrintFlow: View {
             for chunk in stride(from: 0, to: ids.count, by: 50) {
                 let part = ids[chunk..<min(chunk + 50, ids.count)].map(String.init).joined(separator: ",")
                 let r = try await API.shared.obj("/api/print?ids=" + part)
-                all += r.arr("items").map { PItem(subject: $0.str("subject"), topic: $0.str("topic"), stem: $0.str("stem"), type: $0.str("type"), tag: $0.str("tag"), explanation: $0.str("explanation"), options: $0.strs("options"), answer: $0.strs("answer")) }
+                for q in r.arr("items") {
+                    var it = PItem(subject: q.str("subject"), topic: q.str("topic"), stem: q.str("stem"), type: q.str("type"), tag: q.str("tag"), explanation: q.str("explanation"), options: q.strs("options"), answer: q.strs("answer"))
+                    let tagName = it.tag.isEmpty ? (["single": "选择", "multi": "选择", "fill": "填空"][it.type] ?? "解答") : it.tag
+                    it.group = opt.group == 0 ? "" : it.subject + " · " + tagName
+                    for u in q.strs("imgs") { if let d = try? await API.shared.data(u), let im = UIImage(data: d) { it.imgs.append(im) } } // 配图：原图
+                    if q.has("fig"), let f = q["fig"], !(f is NSNull) { it.fig = await FigSnap.render(f) }                                   // 题图：高分辨率
+                    all.append(it)
+                }
             }
             doc = PDFMaker.make(all, opt)
             if doc == nil { error = "排版失败" }

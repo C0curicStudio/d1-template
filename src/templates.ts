@@ -13,4 +13,5 @@ topic/exp/等价答案可省，Max 会补；返回有 ⚠ 才核对。推错了�
  {t:"circle",o:"O",r:2}；{t:"fn",expr:"y=x^2-2x"}；{t:"text",p:[1,2],s:"60°"}；{t:"right",at:"C",a:"A",b:"B"} 直角；{t:"angle",at:"B",a:"A",b:"C",s:"α"} 角弧；
  物理 {t:"force"|"light"|"normal"|"mirror"|"lens",a,b,n?}。
 电路图 fig:{circuit:true,items:[…]}（格点坐标，y 向下）：元件 {t:"cell"|"batt"|"sw"|"lamp"|"res"|"rheo"|"am"|"vm"|"motor"|"bell"|"led"|"fuse",a:[0,0],b:[2,0],n:"L1",on?:开关闭合}（横放或竖放，两端=接线点，≥2 格）；导线 {t:"wire",pts:[[2,0],[6,0],[6,4]]}（不在一条线上自动折直角，三线交汇自动画连接点）；{t:"text",p,s}。
+配图（真实图片/照片/截图）：题里加 img:["https://…png"]（图片网址最省用量，也可 data:URI；≤1.4MB，原图保存、打印不糊）。有图的题题干写详细：条件、单位、图中标注都写进文字。批量补图/分组排卷子：sheet 工具。
 其它图（实验装置、图表）直接 fig:{svg:"<svg viewBox=…>…</svg>"}。organize 可带 fig 补图。`;

@@ -10,14 +10,14 @@ enum Exporter {
         share([url])
     }
 
-    /// 每页渲染成 JPEG（约 150dpi 的 A4，清楚又不太大）
+    /// 每页渲染成 JPEG（约 300dpi 的 A4，打印不糊）
     static func images(_ doc: PDFDocument, name: String) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("export-" + UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var files: [URL] = []
         for i in 0..<doc.pageCount {
             guard let page = doc.page(at: i) else { continue }
-            let box = page.bounds(for: .mediaBox), scale: CGFloat = 1240 / max(box.width, 1)
+            let box = page.bounds(for: .mediaBox), scale: CGFloat = 2480 / max(box.width, 1)
             let size = CGSize(width: box.width * scale, height: box.height * scale)
             let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1
             let img = UIGraphicsImageRenderer(size: size, format: fmt).image { ctx in
@@ -26,7 +26,7 @@ enum Exporter {
                 g.translateBy(x: 0, y: size.height); g.scaleBy(x: scale, y: -scale)
                 page.draw(with: .mediaBox, to: g)
             }
-            if let d = img.jpegData(compressionQuality: 0.9) {
+            if let d = img.jpegData(compressionQuality: 0.95) {
                 let u = dir.appendingPathComponent("\(safe(name))-\(i + 1).jpg")
                 if (try? d.write(to: u)) != nil { files.append(u) }
             }

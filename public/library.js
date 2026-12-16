@@ -44,6 +44,7 @@
 			detail.dataset.loaded = "1";
 			item.querySelector(".stem").textContent = d.stem.replace(/^[^·]*·/, "");
 			if (d.fig && typeof Fig !== "undefined") detail.append(Fig.view(d.fig, "small"));
+			if (d.imgs?.length && typeof Fig !== "undefined") detail.append(Fig.imgs(d.imgs));
 			if (d.options.length) detail.append(el("div", { className: "mute", textContent: d.options.join("\n"), style: "white-space:pre-wrap" }));
 			if (d.locked) detail.append(el("div", { className: "ans", textContent: "还没做过这道题：做完才显示答案和解析" }));
 			else {
