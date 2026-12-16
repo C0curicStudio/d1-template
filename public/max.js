@@ -326,7 +326,7 @@ const Max = (() => {
 
 	// 回答排版：转义后只认 **加粗**、动作按钮，公式交给 KaTeX
 	const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-	const PAGES = { "/": "首页", "/wrong": "错题本", "/bank": "题库" };
+	const PAGES = { "/": "首页", "/wrong": "错题本", "/bank": "题库", "/print": "打印排版" };
 	// Max 画的图：[[图:{JSON}]] → 用题图画板画出来（和 Claude 推题的画板同一套）。
 	// 画图组件（board/circuit/fig.js）平时不加载；回答里一出现「[[图」就提前加载，写完时直接画；同一条回答只画一次
 	const FIG = /\[\[图[:：]\s*(\{[\s\S]*?\})\s*\]\]/g;
@@ -459,6 +459,7 @@ const Max = (() => {
 			const f = await post(false);
 			lab(b, "{check}" + f.msg); b.classList.add("done");
 			window.dispatchEvent(new Event("max:changed"));
+			if (f.go) setTimeout(() => (location.href = f.go), 900); // 整理好打印方案：直接跳到打印页
 		} catch (e) { toast(e.message); }
 		finally { if (!b.classList.contains("done")) b.disabled = false; }
 	}
