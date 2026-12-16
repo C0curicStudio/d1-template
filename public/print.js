@@ -172,6 +172,7 @@
 	api("/api/print/plan").then((d) => {
 		const p = d.plan;
 		if (!p) return;
+		if (new URLSearchParams(location.search).get("plan")) return usePlan(p, (p.by || "Max") + " "); // 从 Max 聊天跳来：直接载入
 		$("#planmsg").replaceChildren(el("button", { type: "button", className: "btn small", textContent: `载入 ${p.by || "Claude"} 排好的方案（${p.groups.length} 组 ${p.groups.reduce((t, g) => t + g.ids.length, 0)} 题）`, onclick: () => usePlan(p, (p.by || "Claude") + " ") }));
 	}).catch(() => {});
 
