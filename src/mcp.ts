@@ -398,7 +398,7 @@ export function buildServer(env: Env, ctx?: ExecutionContext) {
 			inputSchema: {
 				title: z.string().optional(),
 				groups: z.array(z.object({ name: z.string().describe("组名，如 数学·选择题"), q: z.array(z.union([z.number().int(), z.string()])).max(100) })).max(30).optional(),
-				opts: z.object({ cols: z.number().int().optional().describe("1 单栏 2 双栏"), size: z.number().int().optional().describe("字号 1小 2中 3大"), ans: z.enum(["none", "inline", "end"]).optional().describe("答案：不带/题后/末页"), lines: z.number().int().optional().describe("解答留白行数 0/3/5/8"), name: z.boolean().optional(), page: z.boolean().optional().describe("组间换页，默认 true") }).optional(),
+				opts: z.object({ cols: z.number().int().optional().describe("1 单栏 2 双栏"), size: z.number().int().optional().describe("字号 1小 2中 3大"), ans: z.enum(["none", "end"]).optional().describe("答案：不带/末页单独答案页（答案不跟在题下面）"), lines: z.number().int().optional().describe("解答留白行数 0/3/5/8"), name: z.boolean().optional(), page: z.boolean().optional().describe("组间换页，默认 true") }).optional(),
 				imgs: z.array(z.object({ q: z.union([z.number().int(), z.string()]), img: z.array(z.string()).max(4) })).max(40).optional(),
 				clear: z.boolean().optional(),
 			},

@@ -27,7 +27,7 @@ struct PrintOptions {
         var o = PrintOptions()
         guard u.object(forKey: "po.cols") != nil else { return o }
         o.title = u.string(forKey: "po.title") ?? o.title; o.cols = u.integer(forKey: "po.cols"); o.size = u.integer(forKey: "po.size")
-        o.answers = u.integer(forKey: "po.answers"); o.lines = u.integer(forKey: "po.lines"); o.nameLine = u.bool(forKey: "po.name")
+        o.answers = u.integer(forKey: "po.answers") == 0 ? 0 : 2; o.lines = u.integer(forKey: "po.lines"); o.nameLine = u.bool(forKey: "po.name")
         if u.object(forKey: "po.group") != nil { o.group = u.integer(forKey: "po.group"); o.groupPage = u.bool(forKey: "po.gpage") }
         return o
     }
@@ -82,7 +82,7 @@ enum PDFMaker {
                 m.append(attr([it.subject, it.topic].filter { !$0.isEmpty }.joined(separator: " · ") + "\n", small, .gray))
                 m.append(attr(plain(it.stem), body))
                 if !it.options.isEmpty { m.append(attr("\n" + it.options.map { plain($0) }.joined(separator: "\n"), body)) }
-                if o.answers == 1 { m.append(attr("\n答案：" + plain(it.answer.joined(separator: " / ")) + (it.explanation.isEmpty ? "" : "　解析：" + plain(it.explanation)), small, .darkGray)) }
+                if false { m.append(attr("\n答案：" + plain(it.answer.joined(separator: " / ")) + (it.explanation.isEmpty ? "" : "　解析：" + plain(it.explanation)), small, .darkGray)) }
                 let drawTag = ["作图", "函数", "电路", "光路", "受力"].contains(it.tag)
                 let lines = (it.type == "short" && !drawTag) ? o.lines : (drawTag ? 6 : 0)
                 blocks.append(Blk(text: m, lines: lines, pics: (it.fig.map { [$0] } ?? []) + it.imgs, num: "\(i + 1).", isHead: false))
@@ -246,7 +246,7 @@ struct PrintFlow: View {
                         TextField("标题", text: $opt.title)
                         Picker("分栏", selection: $opt.cols) { Text("单栏").tag(1); Text("双栏").tag(2) }.pickerStyle(.segmented)
                         Picker("字号", selection: $opt.size) { Text("小").tag(1); Text("中").tag(2); Text("大").tag(3) }.pickerStyle(.segmented)
-                        Picker("答案", selection: $opt.answers) { Text("不带").tag(0); Text("题后").tag(1); Text("末页").tag(2) }.pickerStyle(.segmented)
+                        Picker("答案", selection: $opt.answers) { Text("不带").tag(0); Text("末页单独一页").tag(2) }.pickerStyle(.segmented)
                         Picker("解答留白", selection: $opt.lines) { Text("不留").tag(0); Text("3 行").tag(3); Text("5 行").tag(5); Text("8 行").tag(8) }.pickerStyle(.segmented)
                         Picker("分类", selection: $opt.group) { Text("不分").tag(0); Text("科目+题型").tag(1) }.pickerStyle(.segmented)
                         if opt.group != 0 { Picker("分类之间", selection: $opt.groupPage) { Text("换科目才换页").tag(true); Text("连着排").tag(false) }.pickerStyle(.segmented) }
@@ -338,7 +338,7 @@ struct PrintFlow: View {
             if o.has("cols") { opt.cols = o.int("cols") }
             if o.has("size") { opt.size = o.int("size") }
             if o.has("lines") { opt.lines = o.int("lines") }
-            if o.has("ans") { opt.answers = ["none": 0, "inline": 1, "end": 2][o.str("ans")] ?? opt.answers }
+            if o.has("ans") { opt.answers = ["none": 0, "inline": 2, "end": 2][o.str("ans")] ?? opt.answers }
         }
     }
 
