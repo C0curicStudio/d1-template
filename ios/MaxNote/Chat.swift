@@ -70,6 +70,7 @@ final class ChatModel: ObservableObject {
             } else {
                 Haptic.ok(); msgs.append(ChatMsg(role: "assistant", text: "✅ " + r.str("msg")))
                 NotificationCenter.default.post(name: .bankChanged, object: nil)
+                if r.str("go").hasPrefix("/print") { NotificationCenter.default.post(name: .openPrint, object: nil) }
             }
         } catch { Haptic.bad(); msgs.append(ChatMsg(role: "assistant", text: error.localizedDescription)) }
     }

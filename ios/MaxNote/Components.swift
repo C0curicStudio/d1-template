@@ -104,7 +104,7 @@ struct MaxAction: Identifiable, Hashable {
     var title: String {
         switch kind {
         case .practice: return "练：" + arg.replacingOccurrences(of: "/", with: " › ")
-        case .go: return arg == "/wrong" ? "→ 错题本" : arg == "/bank" ? "→ 题库" : "→ 首页"
+        case .go: return arg == "/wrong" ? "→ 错题本" : arg == "/bank" ? "→ 题库" : arg == "/print" ? "→ 打印排版" : "→ 首页"
         case .doit: return arg + (extra.isEmpty ? "" : "…")
         case .note: return "Notion 笔记：" + arg
         }
