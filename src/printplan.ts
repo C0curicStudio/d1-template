@@ -33,7 +33,7 @@ export const setPlan = (db: D1Database, p: Plan | null) => p ? db.prepare("INSER
 
 const SYS = `你是 Max，帮初三学生排 A4 练习卷。学生说需求，你从候选题里挑题、分组。只输出 JSON：
 {"title":"卷子标题","groups":[{"name":"组名（如 数学·选择题 / 物理·电路作图）","ids":[题id,…]}],"opts":{"cols":1|2,"size":1|2|3,"ans":"none|inline|end","lines":0|3|5|8,"page":true}}
-规则：只能用候选里的 id；同类题放同一组（按科目、题型或章节），每组之后会另起一页；学生没说的版式项省略；page=false 表示组之间不换页；组数≤12；题总数别超过学生要的数量（没说就≤30）；有图的题（标「图」）要选。`;
+规则：只能用候选里的 id；同类题放同一组（按科目、题型或章节），每组之后会另起一页；学生没说的版式项省略；page=false 表示组之间不换页；组数≤12；学生说「全部/所有/都」就把符合的题全选（最多 100）；没说数量才限制在 30 题以内；有图的题（标「图」）要选。`;
 
 /** 学生用一句话说需求，Max 从题库里挑题并分组 */
 export async function maxPlan(env: Env, need: string, allow?: () => Promise<boolean>): Promise<Plan> {
@@ -43,7 +43,7 @@ export async function maxPlan(env: Env, need: string, allow?: () => Promise<bool
 		FROM questions WHERE status IN ('active', 'mastered', 'done') ORDER BY id DESC LIMIT 300`).all<any>();
 	if (!results.length) throw new MaxErr("题库里还没有题");
 	const list = results.map((r) => `${r.id}|${r.subject}|${r.tag}|${r.topic ?? ""}|${String(r.stem).replace(/\s+/g, " ")}${r.pic ? "|图" : ""}`).join("\n");
-	const txt = await ask(env, [{ role: "system", content: SYS }, { role: "user", content: `需求：${need.slice(0, 300)}\n\n候选题（id|科目|题型|考点|题干）：\n${list}` }], { max: 900, ok: (t) => /"groups"/.test(t) });
+	const txt = await ask(env, [{ role: "system", content: SYS }, { role: "user", content: `需求：${need.slice(0, 300)}\n\n候选题（id|科目|题型|考点|题干）：\n${list}` }], { max: 1600, ok: (t) => /"groups"/.test(t) });
 	const m = txt.match(/\{[\s\S]*\}/);
 	let j: any = null; try { j = m ? JSON.parse(m[0]) : null; } catch {}
 	const have = new Set(results.map((r) => r.id));

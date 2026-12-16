@@ -3,8 +3,10 @@
 import { cleanBank, describeClean, organize, startClassify, unorganized, MaxErr } from "./max";
 import { wrongSql } from "./live";
 import { today } from "./review";
+import { maxPlan, setPlan } from "./printplan";
+import { chatQuota } from "./security";
 
-type Res = { msg: string; n: number; empty?: boolean; done?: boolean };
+type Res = { msg: string; n: number; empty?: boolean; done?: boolean; go?: string };
 const count = async (db: D1Database, sql: string) => Number((await db.prepare(sql).first<{ n: number }>())?.n ?? 0);
 // 删题要连带清掉复习队列、标记、待批改的作答（作答记录本身保留）
 const delQuestions = (sub: string) => [
@@ -62,6 +64,14 @@ export async function runAction(env: Env, ctx: ExecutionContext, name: string, a
 			if (dry) return { msg: "让 Max 重新整理分类（用额度，会合并同义考点、归章节）", n: 0 };
 			await startClassify(env, ctx);
 			return { msg: "已在后台整理分类，稍后刷新题库看结果", n: 0, done: true };
+		case "整理打印": { // 学生说需求，Max 挑题、分类，放进 A4 排版页（载入方案）
+			if (!arg.trim()) throw new MaxErr("要写需求，如「物理的题全部，按题型分开」");
+			if (dry) return { msg: `让 Max 按「${arg.trim()}」从题库挑题、分好类放进打印页（用一次额度），然后跳到打印页。`, n: 0 };
+			const plan = await maxPlan(env, arg.trim(), () => chatQuota(db));
+			await setPlan(db, plan);
+			const n = plan.groups.reduce((t, g) => t + g.ids.length, 0);
+			return { msg: `已排好 ${plan.groups.length} 组 ${n} 题（${plan.groups.map((g) => g.name).join("、")}），正在打开打印页`, n, done: true, go: "/print?plan=1" };
+		}
 		case "清理题库": { // 按「科目/考点」删（可加 |未做 或 |已做）；先数、确认才删
 			const { n, sample } = await cleanBank(db, arg, !dry);
 			if (!n) return { msg: "题库里没有符合的题", n, empty: true };
