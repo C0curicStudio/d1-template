@@ -19,7 +19,7 @@ struct PrintOptions {
     var lines = 4           // 解答题留白行数
     var nameLine = true
     var group = 1           // 0 不分 1 按科目+题型分开
-    var groupPage = false   // 分类之间另起一页（默认连着排，省纸）
+    var groupPage = true    // 换科目才另起一页（同一科的各题型挤在一起，省纸）
 
     /// 上次用的版式记在本机
     static func load() -> PrintOptions {
@@ -62,15 +62,21 @@ enum PDFMaker {
         var order: [String] = []
         var byGroup: [String: [PItem]] = [:]
         for it in items { if byGroup[it.group] == nil { order.append(it.group) }; byGroup[it.group, default: []].append(it) }
+        // 同一科的类排在一起（保持各科第一次出现的顺序），这样只有换科目才换页
+        let subjOrder = items.reduce(into: [String]()) { if !$0.contains($1.subject) { $0.append($1.subject) } }
+        order = order.enumerated().sorted { a, b in
+            let ia = subjOrder.firstIndex(of: byGroup[a.element]?.first?.subject ?? "") ?? 0, ib = subjOrder.firstIndex(of: byGroup[b.element]?.first?.subject ?? "") ?? 0
+            return ia != ib ? ia < ib : a.offset < b.offset
+        }.map { $0.element }
         let CN = Array("一二三四五六七八九十")
         func headLabel(_ name: String, _ gi: Int) -> String { name.isEmpty ? "" : "\(gi < CN.count ? String(CN[gi]) : String(gi + 1))、\(name)" }
 
-        struct Blk { let text: NSAttributedString; let lines: Int; let pics: [UIImage]; let num: String?; let isHead: Bool }
+        struct Blk { let text: NSAttributedString; let lines: Int; let pics: [UIImage]; let num: String?; let isHead: Bool; var subj = "" }
         var blocks: [Blk] = []
         var ans: [Blk] = []
         for (gi, name) in order.enumerated() {
             let list = byGroup[name] ?? []
-            if !name.isEmpty { blocks.append(Blk(text: attr(headLabel(name, gi) + "　\(list.count) 题", UIFont.boldSystemFont(ofSize: base + 2)), lines: 0, pics: [], num: nil, isHead: true)) }
+            if !name.isEmpty { blocks.append(Blk(text: attr(headLabel(name, gi) + "　\(list.count) 题", UIFont.boldSystemFont(ofSize: base + 2)), lines: 0, pics: [], num: nil, isHead: true, subj: list.first?.subject ?? "")) }
             for (i, it) in list.enumerated() {
                 let m = NSMutableAttributedString()
                 m.append(attr([it.subject, it.topic].filter { !$0.isEmpty }.joined(separator: " · ") + "\n", small, .gray))
@@ -149,9 +155,9 @@ enum PDFMaker {
                 y += h
             }
             newPage(first: true)
-            var firstBlk = true
+            var firstBlk = true, lastSubj = ""
             for b in blocks {
-                if b.isHead && !firstBlk && o.groupPage { newPage() }
+                if b.isHead { if !firstBlk && o.groupPage && b.subj != lastSubj { newPage() }; lastSubj = b.subj }
                 place(b); firstBlk = false
             }
             if !ans.isEmpty {
@@ -242,7 +248,7 @@ struct PrintFlow: View {
                         Picker("答案", selection: $opt.answers) { Text("不带").tag(0); Text("题后").tag(1); Text("末页").tag(2) }.pickerStyle(.segmented)
                         Picker("解答留白", selection: $opt.lines) { Text("不留").tag(0); Text("3 行").tag(3); Text("5 行").tag(5); Text("8 行").tag(8) }.pickerStyle(.segmented)
                         Picker("分类", selection: $opt.group) { Text("不分").tag(0); Text("科目+题型").tag(1) }.pickerStyle(.segmented)
-                        if opt.group != 0 { Picker("分类之间", selection: $opt.groupPage) { Text("另起一页").tag(true); Text("连着排").tag(false) }.pickerStyle(.segmented) }
+                        if opt.group != 0 { Picker("分类之间", selection: $opt.groupPage) { Text("换科目才换页").tag(true); Text("连着排").tag(false) }.pickerStyle(.segmented) }
                         Toggle("姓名 / 日期栏", isOn: $opt.nameLine).tint(Color.brand)
                     }
                     .listRowBackground(Color.card)
