@@ -2,7 +2,7 @@
 (() => {
 	const MM = 96 / 25.4, W = 210, H = 297, PAD = 12, GAP = 8;
 	const native = window.webkit?.messageHandlers?.maxnote; // iOS App 的桥；浏览器里没有
-	const opt = { cols: 1, size: 2, ans: "end", lines: 4, name: true, grp: "stype", page: "auto", pic: 1 };
+	const opt = { cols: 1, size: 2, ans: "end", lines: 4, name: true, grp: "stype", page: "subj", pic: 1 };
 	let plan = null, planOf = new Map(); // Claude / Max 排好的方案：题 id → 组名
 	const sel = new Set((new URLSearchParams(location.search).get("ids") || "").split(",").map(Number).filter(Boolean));
 	let src = "bank", subject = "", list = [], seq = 0, timer = 0;
@@ -15,7 +15,7 @@
 		segs[key] = draw;
 	};
 	seg("o-grp", "grp", [["none", "不分"], ["stype", "科目+题型"], ["subject", "科目"], ["topic", "考点"], ["plan", "按方案"]]);
-	seg("o-page", "page", [["auto", "智能"], [true, "每类另起一页"], [false, "连着排"]]);
+	seg("o-page", "page", [["subj", "换科目才换页"], [true, "每类另起一页"], [false, "连着排"]]);
 	seg("o-pic", "pic", [[0, "小"], [1, "中"], [2, "大"]]);
 	seg("o-cols", "cols", [[1, "单栏"], [2, "双栏"]]);
 	seg("o-size", "size", [[1, "小"], [2, "中"], [3, "大"]]);
@@ -94,6 +94,7 @@
 		const gname = (q) => opt.grp === "plan" && plan ? planOf.get(q.id) || "其它" : opt.grp === "subject" ? q.subject : opt.grp === "topic" ? q.subject + " › " + (q.topic || q.category || "未分类") : opt.grp === "stype" || opt.grp === "plan" ? q.subject + " · " + (q.tag || ({ single: "选择", multi: "选择", fill: "填空", short: "解答" })[q.type] || "题") : "";
 		const groups = [];
 		for (const q of items) { const n = gname(q); let g = groups.find((x) => x.name === n); if (!g) groups.push((g = { name: n, items: [] })); g.items.push(q); }
+		if (opt.grp !== "plan" || !plan) { const so = [...new Set(items.map((q) => q.subject))]; groups.sort((a, b) => so.indexOf(a.items[0].subject) - so.indexOf(b.items[0].subject)); } // 同一科的类排在一起
 		if (opt.grp === "plan" && plan) groups.sort((a, b) => planIdx(a.name) - planIdx(b.name));
 		const CN = "一二三四五六七八九十";
 		const label = (g, i) => (g.name ? `${CN[i] || i + 1}、${g.name}` : "");
@@ -113,9 +114,9 @@
 		await new Promise((r) => setTimeout(r, 120)); // 等公式排完再量高度
 		const px = (b) => { const cs = getComputedStyle(b); return b.offsetHeight + parseFloat(cs.marginBottom || 0); };
 		[...flow.map((f) => f.el), ...ansBlocks].forEach((b) => hs.set(b, px(b)));
-		const full0 = (H - 2 * PAD) * MM - 22;
-		const gh = groups.map((_, gi) => flow.filter((f) => f.g === gi).reduce((t, f) => t + (hs.get(f.el) || 0), 0));
-		flow.forEach((f, i) => { if (f.el.className === "gh" && f.g > 0) f.brk = opt.page === true || (opt.page === "auto" && gh[f.g] >= 0.5 * full0 * opt.cols); }); // 智能：这一类过半页才另起一页，别为 1~2 道题浪费一张纸
+		// 换页规则：默认只有「换科目」才另起一页（数学和物理分开，同一科的各题型挤在一起省纸）
+		const subjOf = (g) => (new Set(g.items.map((q) => q.subject)).size === 1 ? g.items[0].subject : "");
+		flow.forEach((f) => { if (f.el.className === "gh" && f.g > 0) f.brk = opt.page === true || (opt.page === "subj" && (subjOf(groups[f.g]) !== subjOf(groups[f.g - 1]) || !subjOf(groups[f.g]))); });
 		const pages = [], hd = header();
 		const full = (H - 2 * PAD) * MM - 22; // 每页可用高度（留页脚）
 		const probe = el("div", { className: "sheet " + cls, style: "height:auto;position:absolute;left:-9999px;visibility:hidden" }, hd.cloneNode(true));
@@ -160,7 +161,7 @@
 		const o = p.opts || {};
 		for (const k of ["cols", "size", "ans", "lines"]) if (o[k] !== undefined) opt[k] = o[k];
 		if (o.name !== undefined) { opt.name = o.name; $("#o-name").checked = o.name; }
-		opt.grp = "plan"; opt.page = o.page === undefined ? "auto" : o.page;
+		opt.grp = "plan"; opt.page = o.page === undefined ? "subj" : o.page;
 		["cols", "size", "ans", "lines", "grp", "page"].forEach((k) => segs[k]?.());
 		$("#planmsg").textContent = `${from}排好了：${p.groups.length} 组、${sel.size} 题，下面预览。`;
 		count(); drawList(); schedule();
