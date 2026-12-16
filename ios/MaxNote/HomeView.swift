@@ -1,6 +1,9 @@
 import SwiftUI
 
-extension Notification.Name { static let bankChanged = Notification.Name("bankChanged") }
+extension Notification.Name {
+    static let bankChanged = Notification.Name("bankChanged")
+    static let openPrint = Notification.Name("openPrint") // Max 整理好打印方案：关掉聊天面板、打开打印排版
+}
 
 struct HomeView: View {
     @EnvironmentObject private var router: Router

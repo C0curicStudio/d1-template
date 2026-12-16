@@ -46,6 +46,10 @@ struct MainTabs: View {
             .overlay { MaxIsland() }
             .fullScreenCover(item: $router.quiz) { QuizView(spec: $0).environmentObject(router).tint(Color.brand) }
             .sheet(item: $router.sheet) { SheetHost(kind: $0).environmentObject(router) }
+            .onReceive(NotificationCenter.default.publisher(for: .openPrint)) { _ in
+                withAnimation { router.island = nil }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { router.print(ids: [], plan: true) }
+            }
     }
 
     @ViewBuilder

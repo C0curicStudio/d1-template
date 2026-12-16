@@ -10,7 +10,7 @@ struct ChatSpec: Identifiable {
     var prompt: String? = nil
 }
 struct LessonSpec: Identifiable { let id = UUID(); let topic: String }
-struct IdsSpec: Identifiable { let id = UUID(); let ids: [Int] }
+struct IdsSpec: Identifiable { let id = UUID(); let ids: [Int]; var plan = false } // plan：打开后载入 Max / Claude 排好的打印方案
 struct WebSpec: Identifiable { let id = UUID(); let path: String; let title: String }
 
 /// 同一时间只弹一个面板：多个 .sheet 叠在同一个视图上，在 iOS 上只有最后一个能弹出来（输入框弹不出来就是这个原因）
@@ -46,14 +46,16 @@ final class Router: ObservableObject {
     func practiceToday() { quiz = QuizSpec(title: "今日练习", path: "/api/practice") }
     func practice(subject: String) { quiz = QuizSpec(title: subject, path: "/api/practice?subject=" + subject.urlEnc) }
     func practice(topic: String) { quiz = QuizSpec(title: topic.replacingOccurrences(of: "/", with: " › "), path: "/api/practice?topic=" + topic.urlEnc) }
-    func print(ids: [Int]) { sheet = .print(IdsSpec(ids: ids)) }
+    func print(ids: [Int], plan: Bool = false) { sheet = .print(IdsSpec(ids: ids, plan: plan)) }
     func ask(_ prompt: String? = nil, ctx: J = [:], study: Bool = true, topic: String = "") {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) { island = ChatSpec(title: "问 Max", study: study, topic: topic, ctx: ctx, prompt: prompt) }
     }
     func open(_ a: MaxAction) {
         switch a.kind {
         case .practice: practice(topic: a.arg)
-        case .go: tab = a.arg == "/wrong" ? 2 : a.arg == "/bank" ? 1 : 0
+        case .go:
+            if a.arg == "/print" { print(ids: [], plan: true) } // 打开 A4 排版打印，有排好的方案就载入
+            else { tab = a.arg == "/wrong" ? 2 : a.arg == "/bank" ? 1 : 0 }
         default: break
         }
     }
@@ -70,7 +72,7 @@ struct SheetHost: View {
         case .chat(let s): ChatView(spec: s).environmentObject(router)
         case .lesson(let s): LessonView(spec: s).environmentObject(router)
         case .web(let s): WebSheet(spec: s)
-        case .print(let s): PrintFlow(preselect: s.ids)
+        case .print(let s): PrintFlow(preselect: s.ids, plan: s.plan)
         case .settings: SettingsView().environmentObject(router)
         }
     }

@@ -187,6 +187,7 @@ struct PDFPreview: UIViewRepresentable {
 /// 打印流程：选题 → 版式（A4 预览直接显示、随改随变）→ AirPrint / 蓝牙 / 分享；写完后可拍照让 Max 检查
 struct PrintFlow: View {
     let preselect: [Int]
+    var plan = false   // 打开后载入 Max / Claude 排好的方案（选题 + 版式）
     @EnvironmentObject private var router: Router
     @Environment(\.dismiss) private var dismiss
     @StateObject private var bank = Feed("/api/bank")
@@ -269,7 +270,7 @@ struct PrintFlow: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { actionBar }
-            .task { selection = Set(preselect); await bank.load(); await wrong.load() }
+            .task { selection = Set(preselect); if plan { await loadPlan() }; await bank.load(); await wrong.load() }
             .task(id: signature) {
                 // 选题 / 版式一变，预览自动重排（稍等一下，避免连点时反复排版）
                 opt.save()
@@ -323,6 +324,22 @@ struct PrintFlow: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(.ultraThinMaterial)
+    }
+
+    /// 载入 Max / Claude 排好的方案：选好题、套好版式（标题、栏数、字号、答案、留白）
+    private func loadPlan() async {
+        guard let r = try? await API.shared.obj("/api/print/plan"), let p = r.dict("plan") else { return }
+        var ids: [Int] = []
+        for g in p.arr("groups") { ids += (g["ids"] as? [Int]) ?? [] }
+        if ids.isEmpty { return }
+        selection = Set(ids)
+        if !p.str("title").isEmpty { opt.title = p.str("title") }
+        if let o = p.dict("opts") {
+            if o.has("cols") { opt.cols = o.int("cols") }
+            if o.has("size") { opt.size = o.int("size") }
+            if o.has("lines") { opt.lines = o.int("lines") }
+            if o.has("ans") { opt.answers = ["none": 0, "inline": 1, "end": 2][o.str("ans")] ?? opt.answers }
+        }
     }
 
     private func build() async {
