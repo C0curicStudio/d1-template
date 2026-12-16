@@ -18,6 +18,8 @@ import { live, ready, wrongSql } from "./live";
 import { check as kimiCheck, run as kimiRun } from "./kimi";
 import { findNote } from "./notion";
 import { runAction } from "./actions";
+import { imgUrls } from "./qimg";
+import { getPlan, setPlan, maxPlan } from "./printplan";
 import { enqueue, enqueueNow, runJobs } from "./jobs";
 
 type Q = {
@@ -38,6 +40,7 @@ type Q = {
 	explanation: string | null;
 	source: string;
 	fig?: string | null;
+	img?: string | null;
 };
 
 const COOKIE = "session";
@@ -110,6 +113,7 @@ const clientQ = (q: Q) => ({
 	options: parse<string[]>(q.options, []),
 	...pick({ ...q, opts: !!q.options }), // tag、board：旧题按题干补判
 	fig: parse<any>(q.fig ?? null, null), // 题图（Claude 的画板），网页画出来
+	imgs: imgUrls(q.img), // 题目配图（真实图片，原图）
 	created_at: q.created_at,
 });
 const inList = (ids: number[]) => ids.map(() => "?").join(",");
@@ -457,6 +461,16 @@ app.post("/api/ai/config", async (c) => {
 app.delete("/api/ai/config", async (c) => (await clearCfg(c.env), c.json(publicCfg(await aiCfg(c.env)))));
 // AI 学习台：掌握度地图 + 今日计划（打开页面不花额度）、AI 排计划、知识点微课（流式）
 // A4 排版打印：按 id 取完整题目（题干、选项、题图、答案、解析），顺序按传入的 ids
+// 打印方案（Claude 的 sheet 工具 / Max 按学生需求整理好的分组）：排版页一键载入
+app.get("/api/print/plan", async (c) => c.json({ plan: await getPlan(c.env.DB) }));
+app.delete("/api/print/plan", async (c) => (await setPlan(c.env.DB, null), c.json({ ok: true })));
+app.post("/api/print/plan", async (c) => {
+	const b = await c.req.json<{ need?: string }>().catch(() => ({}) as { need?: string });
+	const need = String(b.need ?? "").trim();
+	if (!need) return c.json({ error: "先说说想怎么排" }, 400);
+	try { const plan = await maxPlan(c.env, need, () => chatQuota(c.env.DB)); await setPlan(c.env.DB, plan); return c.json({ plan }); }
+	catch (e) { return c.json({ error: e instanceof MaxErr ? e.message : "整理失败：" + (e as Error).message }, e instanceof MaxErr ? 429 : 500); }
+});
 app.get("/api/print", async (c) => {
 	const ids = idsParam(c.req.query("ids"));
 	if (!ids.length) return c.json({ items: [] });

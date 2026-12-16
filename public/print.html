@@ -24,8 +24,15 @@
     <div id="pick" class="pick"></div>
     <div class="row"><button type="button" class="btn small" id="all">全选当前</button><button type="button" class="btn small" id="none">清空已选</button><span class="mute" id="cnt"></span></div>
   </div>
+  <div class="card" id="planbox">
+    <h2>让 Max 整理</h2>
+    <div class="row"><input type="text" id="need" maxlength="120" placeholder="例：数学和物理各 8 题，按题型分开，带答案" style="flex:1"><button type="button" class="btn small primary" id="ask">整理</button></div>
+    <div id="planmsg" class="mute"></div>
+  </div>
   <div class="card">
     <h2>2 版式</h2>
+    <div class="opt2"><span>分类</span><div class="mseg" id="o-grp"></div></div>
+    <div class="opt2"><span>分类之间</span><div class="mseg" id="o-page"></div></div>
     <label class="opt2"><span>标题</span><input type="text" id="title" value="MAX NOTE 练习" maxlength="30"></label>
     <div class="opt2"><span>分栏</span><div class="mseg" id="o-cols"></div></div>
     <div class="opt2"><span>字号</span><div class="mseg" id="o-size"></div></div>

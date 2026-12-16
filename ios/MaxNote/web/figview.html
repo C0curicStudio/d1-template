@@ -14,8 +14,13 @@ function post(m) { try { webkit.messageHandlers.maxnote.postMessage(m); } catch 
 try {
 	const b = (window.__FIG__ || location.hash.slice(1)).replace(/-/g, "+").replace(/_/g, "/");
 	const spec = JSON.parse(decodeURIComponent(escape(atob(b))));
+	if (window.__HI__) { // 打印：6 倍分辨率画布 / 矢量 SVG，白底，宽度贴着图
+		const f = Fig.print(spec, 560, 300);
+		if (f) { document.body.style.background = "#fff"; const w = document.getElementById("w"); w.style.cssText = "display:inline-block;padding:4px;background:#fff"; f.style.margin = "0"; w.append(f); }
+	} else {
 	const f = Fig.view(spec, "small");
 	if (f) { f.onclick = null; f.title = ""; f.style.cursor = "default"; document.getElementById("w").append(f); }
+	}
 } catch (e) {}
 const report = () => post({ type: "height", h: Math.ceil(document.getElementById("w").getBoundingClientRect().height) + 4 });
 setTimeout(report, 200); setTimeout(report, 700);

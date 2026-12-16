@@ -1,5 +1,7 @@
 import { live } from "./live";
 import { normFig } from "./fig";
+import { saveImgs } from "./qimg";
+import { resolveIds, cleanPlan, setPlan, getPlan } from "./printplan";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
@@ -19,8 +21,8 @@ const INSTRUCTIONS = `MAX NOTE（错题练习，初三自用）。省用量：�
 分工：网站助手 Max 批选择/填空/文字题和有把握的作图题，整理错题、错因、题型标签和章节考点分类；你批 Max 拿不准的作图题和照片/手写题，处理照片收件箱，做错题文件夹后续（自己来取，网站不推送）。
 批改：get_inbox → save({grades})；有「Max初评」且同意就 save({ok:[作答id]})，要看图 get_data({kind:"img",id})。
 出题：get_data({kind:"tpl"})（每对话一次）；复习旧题 save({review:[id]})。
-题库编辑：先 get_data({kind:"find",q:"关键词"}) 找题、get_data({kind:"question",id}) 看全文，再 save({edit:[{id,stem,opts,ans,exp,tag,topic,category,subject,fig,due}]}) 改（只传要改的字段），save({remove:[id或题号]}) 彻底删题。
-错题文件夹：每天定时任务、或每次主动交互（get_inbox 提示有新题时），自己调用 get_data({kind:"folder"}) 取 Max 整理好的（题干、错答、错因、薄弱考点），不用问学生，照附言做。文件夹每天北京时间 2:30 清空，要在这之前取。作答标记：[计算]步骤 [作图]画板描述(单位=格,方程/交点已算) [电路]网表+通电结果。`;
+题库编辑：先 get_data({kind:"find",q:"关键词"}) 找题、get_data({kind:"question",id}) 看全文，再 save({edit:[{id,stem,opts,ans,exp,tag,topic,category,subject,fig,img,due}]}) 改（只传要改的字段），save({remove:[id或题号]}) 彻底删题。
+配图/排版：题带真实图片用 img（图片网址最省用量，原图保存、打印清晰）；批量补图、把题按类分组排成卷子用 sheet 工具（每组另起一页）。\n错题文件夹：每天定时任务、或每次主动交互（get_inbox 提示有新题时），自己调用 get_data({kind:"folder"}) 取 Max 整理好的（题干、错答、错因、薄弱考点），不用问学生，照附言做。文件夹每天北京时间 2:30 清空，要在这之前取。作答标记：[计算]步骤 [作图]画板描述(单位=格,方程/交点已算) [电路]网表+通电结果。`;
 
 // 题目（短字段名省输出）
 const Q = z.object({
@@ -33,6 +35,7 @@ const Q = z.object({
 	exp: z.string().optional().describe("解析"),
 	tag: z.string().optional().describe("必填，见模板"),
 	fig: z.any().optional().describe("题图（画板 JSON 或 SVG），见模板"),
+	img: z.array(z.string()).max(4).optional().describe("配图（真实图片）：https 图片网址（省用量，推荐）、data:URI 或 base64，png/jpg/webp，≤1.4MB，原图保存不压缩"),
 	due: z.string().optional().describe("哪天开始做 YYYY-MM-DD，省略=今天"),
 }).loose(); // 旧缓存工具可能还传 type/board，留着给 pick() 参考
 type QIn = z.infer<typeof Q> & { origin?: number; type?: string; board?: string };
@@ -66,7 +69,7 @@ async function insertQuestion(db: D1Database, q: QIn, def: Partial<QIn>, source:
 		subject, category: q.category ?? def.category ?? null, topic: q.topic ?? def.topic ?? null, type, stem: q.stem,
 		options: q.opts?.length ? JSON.stringify(q.opts) : null, answer: JSON.stringify(q.ans), explanation: q.exp ?? null, source,
 		origin_id: q.origin ?? null, board: board === "coord" || board === "grid" ? board : null, tag, // 画板读题时由 tag 推出
-		fig: normFig(q.fig), due: dueOf(q.due),
+		fig: normFig(q.fig), img: await saveImgs(db, q.img), due: dueOf(q.due),
 	};
 	const r = await db.prepare(`INSERT INTO questions (${Object.keys(row)}, no) VALUES (${Object.keys(row).map(() => "?")}, (SELECT COALESCE(MAX(no), 0) + 1 FROM questions WHERE subject = ?)) RETURNING id, no`)
 		.bind(...Object.values(row), subject).first<{ id: number; no: number }>();
@@ -155,13 +158,13 @@ export function buildServer(env: Env, ctx?: ExecutionContext) {
 				grades: z
 					.array(z.object({ id: z.number().int().describe("attempt_id"), score: z.number().min(0).max(100), comment: z.string(), reason: z.enum(REASONS).optional() }))
 					.optional(),
-				organize: z.array(z.object({ id: z.number().int(), subject: z.string().optional(), category: z.string().optional(), topic: z.string().optional(), tag: z.string().optional(), fig: z.any().optional().describe("补/改题图") })).optional(),
+				organize: z.array(z.object({ id: z.number().int(), subject: z.string().optional(), category: z.string().optional(), topic: z.string().optional(), tag: z.string().optional(), fig: z.any().optional().describe("补/改题图"), img: z.array(z.string()).max(4).optional().describe("补/改配图；[] 清除") })).optional(),
 				review: z.array(z.number().int()).optional().describe("旧题 id：放回今日练习复习"),
 				edit: z.array(z.object({
 					id: z.number().int().optional(), no: z.string().optional().describe("题号，如 数学3（没有 id 时用）"),
 					subject: z.string().optional(), category: z.string().optional(), topic: z.string().optional(), tag: z.string().optional().describe("题型标签，见模板"),
 					stem: z.string().optional(), opts: z.array(z.string()).optional().describe("选项；[] 清空"), ans: z.array(z.string()).optional().describe("答案"),
-					exp: z.string().optional().describe("解析；空串清空"), fig: z.any().optional().describe("题图；null 清除"), due: z.string().optional().describe("YYYY-MM-DD；空串/today = 马上做"),
+					exp: z.string().optional().describe("解析；空串清空"), fig: z.any().optional().describe("题图；null 清除"), img: z.array(z.string()).max(4).optional().describe("配图（图片网址/data:URI/base64）；[] 清除"), due: z.string().optional().describe("YYYY-MM-DD；空串/today = 马上做"),
 				})).max(40).optional().describe("编辑题库里已有的题（任何状态都能改）"),
 				remove: z.array(z.union([z.number().int(), z.string()])).max(50).optional().describe("彻底删除：id 或题号（作答记录保留；有待批改作答的不删）"),
 				summary: z.string().optional(),
@@ -253,6 +256,7 @@ export function buildServer(env: Env, ctx?: ExecutionContext) {
 				let n = 0;
 				for (const it of organize) {
 					if (it.fig !== undefined) await db.prepare("UPDATE questions SET fig = ? WHERE id = ?").bind(normFig(it.fig), it.id).run();
+					if (it.img !== undefined) try { await db.prepare("UPDATE questions SET img = ? WHERE id = ?").bind(await saveImgs(db, it.img), it.id).run(); } catch (e) { err.push(`配图 ${it.id}：${(e as Error).message}`); }
 					const old = it.subject ? (await db.prepare("SELECT subject FROM questions WHERE id = ?").bind(it.id).first<{ subject: string }>())?.subject : null;
 					const q = it.tag ? await db.prepare("SELECT subject, stem, options, answer FROM questions WHERE id = ?").bind(it.id).first<any>() : null;
 					const t = q ? pick({ subject: q.subject, stem: q.stem, tag: it.tag, opts: !!q.options }).tag : null; // 按新标签重定题型（填空 ↔ 计算 等）
@@ -285,6 +289,7 @@ export function buildServer(env: Env, ctx?: ExecutionContext) {
 					if (e.ans !== undefined) set.answer = JSON.stringify(e.ans);
 					if (e.exp !== undefined) set.explanation = e.exp.trim() || null;
 					if (e.fig !== undefined) set.fig = e.fig === null ? null : normFig(e.fig);
+					if (e.img !== undefined) { try { set.img = await saveImgs(db, e.img); } catch (x) { err.push(`编辑 ${q.subject}${q.no ?? ""} 配图：${(x as Error).message}`); } }
 					if (e.due !== undefined) set.due = dueOf(e.due);
 					// 题型标签 / 选项 / 答案变了：重新定题型（选择 ↔ 填空 ↔ 解答）和画板
 					if (e.tag !== undefined || e.opts !== undefined || e.ans !== undefined || e.stem !== undefined) {
@@ -338,10 +343,11 @@ export function buildServer(env: Env, ctx?: ExecutionContext) {
 		"get_data",
 		{
 			description: "tpl 出题模板；marked 学生标记的题；folder 错题文件夹新题（Max 已整理：总结+薄弱点+题干/错答/错因；all=true 含已取过的）；records 作答记录 TSV（days 默认 7）；bank 题库 TSV（all=true 含已掌握）；img 某作答的图（id）",
-			inputSchema: { kind: z.enum(["tpl", "marked", "folder", "records", "bank", "img", "find", "question"]), id: z.number().int().optional().describe("kind=img：作答id；kind=question：题目 id"), q: z.string().optional().describe("kind=find：搜索词（题干/考点/解析）"), no: z.string().optional().describe("kind=question：题号，如 数学3"), days: z.number().int().min(1).max(365).optional(), subject: z.string().optional(), all: z.boolean().optional() },
+			inputSchema: { kind: z.enum(["tpl", "marked", "folder", "records", "bank", "img", "find", "question", "sheet"]), id: z.number().int().optional().describe("kind=img：作答id；kind=question：题目 id"), q: z.string().optional().describe("kind=find：搜索词（题干/考点/解析）"), no: z.string().optional().describe("kind=question：题号，如 数学3"), days: z.number().int().min(1).max(365).optional(), subject: z.string().optional(), all: z.boolean().optional() },
 		},
 		async ({ kind, id, days, subject, all, q, no }) => {
 			if (kind === "tpl") return text(TEMPLATES);
+			if (kind === "sheet") return text(JSON.stringify(await getPlan(db)) || "null");
 			if (kind === "find") { // 在全部题里搜（含隐藏、已掌握、已归档），用来找到要编辑的题
 				const like = `%${(q ?? "").trim().slice(0, 30)}%`;
 				const { results } = await db.prepare(`SELECT q.id, q.subject || COALESCE(q.no, '') no, q.subject s, q.category c, q.topic t, q.tag g,
@@ -354,7 +360,7 @@ export function buildServer(env: Env, ctx?: ExecutionContext) {
 					: no ? await db.prepare("SELECT * FROM questions WHERE subject || COALESCE(no, '') = ? ORDER BY id DESC").bind(no.trim()).first<any>() : null;
 				if (!r) return text("找不到这道题");
 				const j = (v: string | null) => { try { return v ? JSON.parse(v) : null; } catch { return v; } };
-				return text(JSON.stringify({ id: r.id, no: `${r.subject}${r.no ?? ""}`, subject: r.subject, category: r.category, topic: r.topic, tag: r.tag, type: r.type, stem: r.stem, opts: j(r.options), ans: j(r.answer), exp: r.explanation, fig: j(r.fig), due: r.due, status: r.status, source: r.source }));
+				return text(JSON.stringify({ id: r.id, no: `${r.subject}${r.no ?? ""}`, subject: r.subject, category: r.category, topic: r.topic, tag: r.tag, type: r.type, stem: r.stem, opts: j(r.options), ans: j(r.answer), exp: r.explanation, fig: j(r.fig), img: j(r.img), due: r.due, status: r.status, source: r.source }));
 			}
 			if (kind === "img") { // Max 初评有把握时没附的图：要看再取
 				const a = id ? await db.prepare("SELECT photo_key FROM attempts WHERE id = ?").bind(id).first<{ photo_key: string | null }>() : null;
@@ -381,6 +387,42 @@ export function buildServer(env: Env, ctx?: ExecutionContext) {
 					   WHERE ?1 IS NOT NULL AND (?2 IS NULL OR q.subject = ?2) AND (?3 OR (q.status = 'active' AND ${live()})) ORDER BY q.id LIMIT 2000`; // 默认只看网站上还看得到的题（隐藏的 24/48 小时外的不算）
 			const { results } = await db.prepare(sql).bind(`-${days ?? 7} days`, subject ?? null, all ? 1 : 0).all();
 			return text(tsv(results as Record<string, unknown>[]));
+		},
+	);
+
+	// 打印协调：批量给题配图、把题分组排成一份卷子（学生在 A4 排版页一键载入；每组另起一页，图原图高清打印）
+	s.registerTool(
+		"sheet",
+		{
+			description: "打印排版协调（一次写完）：imgs 批量给已有题配图（q=id 或题号如 数学3；img=图片网址/data:URI/base64，[] 清除）；groups 把题按类分组（每组另起一页，如「数学·选择题」「物理·电路作图」；q 写 id 或题号）；opts 版式；title 卷子标题；clear=true 清掉现有方案。学生在 A4 排版页点「载入 Claude/Max 的方案」。看现有方案：get_data({kind:'sheet'})。图越清晰越好：给原图（png/jpg ≤1.4MB），不要缩略图；有图的题 stem 写详细（条件、单位、图中标注）。",
+			inputSchema: {
+				title: z.string().optional(),
+				groups: z.array(z.object({ name: z.string().describe("组名，如 数学·选择题"), q: z.array(z.union([z.number().int(), z.string()])).max(100) })).max(30).optional(),
+				opts: z.object({ cols: z.number().int().optional().describe("1 单栏 2 双栏"), size: z.number().int().optional().describe("字号 1小 2中 3大"), ans: z.enum(["none", "inline", "end"]).optional().describe("答案：不带/题后/末页"), lines: z.number().int().optional().describe("解答留白行数 0/3/5/8"), name: z.boolean().optional(), page: z.boolean().optional().describe("组间换页，默认 true") }).optional(),
+				imgs: z.array(z.object({ q: z.union([z.number().int(), z.string()]), img: z.array(z.string()).max(4) })).max(40).optional(),
+				clear: z.boolean().optional(),
+			},
+		},
+		async ({ title, groups = [], opts, imgs = [], clear }) => {
+			const out: string[] = [], err: string[] = [];
+			if (imgs.length) {
+				let n = 0;
+				for (const it of imgs) {
+					const { ids } = await resolveIds(db, [it.q]);
+					if (!ids.length) { err.push(`配图：找不到 ${it.q}`); continue; }
+					try { await db.prepare("UPDATE questions SET img = ? WHERE id = ?").bind(await saveImgs(db, it.img), ids[0]).run(); n++; } catch (e) { err.push(`配图 ${it.q}：${(e as Error).message}`); }
+				}
+				out.push(`配图 ${n} 道`);
+			}
+			if (clear) { await setPlan(db, null); out.push("方案已清除"); }
+			if (groups.length) {
+				const gs = [];
+				for (const g of groups) { const r = await resolveIds(db, g.q); if (r.miss.length) err.push(`${g.name}：找不到 ${r.miss.join("、")}`); gs.push({ name: g.name, ids: r.ids }); }
+				const plan = cleanPlan({ title, groups: gs, opts }, "Claude");
+				if (plan) { await setPlan(db, plan); out.push(`方案 ${plan.groups.length} 组 ${plan.groups.reduce((t, g) => t + g.ids.length, 0)} 题，学生在 A4 排版页载入`); }
+				else err.push("方案：没有有效的题");
+			}
+			return text(([...out, ...(err.length ? ["错误：" + err.join("；")] : [])].join("；")) || "无操作");
 		},
 	);
 

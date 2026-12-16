@@ -162,6 +162,7 @@ function render(anim) {
 			} })),
 		el("p", { className: "stem", textContent: q.stem, style: "white-space:pre-wrap" }),
 		Fig.view(q.fig), // 题图：题干正下方、选项和画板之前
+		Fig.imgs(q.imgs), // 配图（真实图片）
 		hintBox(q));
 	if (typeof done[cur] === "number") box.append(el("div", { className: "ans", textContent: "{check}已提交，改了答案离开时会自动更新" }));
 	// 还没打开的画板/草纸按钮：收起后从这里再打开（选择、填空、解答题都有；简答题的在拍照那一行里）
@@ -329,7 +330,7 @@ const isle = (() => {
 	addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
 	tablet.addEventListener?.("change", () => { park(null); update(); });
 	return {
-		fill(q) { park(null); close(); qp.replaceChildren(el("span", { className: "tag", textContent: q.tag || q.subject }), el("div", { className: "istem", textContent: q.stem }), Fig.view(q.fig, "side")); math(qp); requestAnimationFrame(update); }, // 题图也放进题干浮窗/平板左栏：画到画板时能对着看
+		fill(q) { park(null); close(); qp.replaceChildren(el("span", { className: "tag", textContent: q.tag || q.subject }), el("div", { className: "istem", textContent: q.stem }), Fig.view(q.fig, "side"), Fig.imgs(q.imgs)); math(qp); requestAnimationFrame(update); }, // 题图也放进题干浮窗/平板左栏：画到画板时能对着看
 		hide() { park(null); rail.classList.remove("show"); document.body.classList.remove("split"); open(qp, qb, false); open(tp, tb, false); },
 	};
 })();

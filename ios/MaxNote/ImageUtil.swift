@@ -87,3 +87,52 @@ private struct FigRep: UIViewRepresentable {
         }
     }
 }
+
+/// 打印用题图：用软件包里的画图代码在屏外画成高分辨率图（画布约 6 倍、SVG 为矢量），再截成 UIImage 放进 PDF；失败返回 nil（这道题就不带图）
+@MainActor
+enum FigSnap {
+    private final class Loader: NSObject, WKNavigationDelegate {
+        var cont: CheckedContinuation<Void, Never>?
+        func finish() { cont?.resume(); cont = nil }
+        func wait() async {
+            await withCheckedContinuation { c in
+                cont = c
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.finish() }
+            }
+        }
+        func webView(_ w: WKWebView, didFinish n: WKNavigation!) { finish() }
+        func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { finish() }
+        func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) { finish() }
+    }
+
+    static func render(_ fig: Any) async -> UIImage? {
+        guard let dir = Bundle.main.url(forResource: "web", withExtension: nil),
+              let d = try? JSONSerialization.data(withJSONObject: fig, options: [.fragmentsAllowed]),
+              let host = Web.top()?.view else { return nil }
+        let b64 = d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.addUserScript(WKUserScript(source: "window.__FIG__='\(b64)';window.__HI__=1;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let v = WKWebView(frame: CGRect(x: -2000, y: 0, width: 600, height: 420), configuration: cfg) // 挂在屏幕外，WebKit 才会真的画
+        v.isOpaque = true
+        let loader = Loader()
+        v.navigationDelegate = loader
+        host.addSubview(v)
+        defer { v.removeFromSuperview() }
+        v.loadFileURL(dir.appendingPathComponent("figview.html"), allowingReadAccessTo: dir)
+        await loader.wait()
+        try? await Task.sleep(nanoseconds: 600_000_000) // 等画布画完
+        let box: [Double] = await withCheckedContinuation { c in
+            v.evaluateJavaScript("(function(){var r=document.getElementById('w').getBoundingClientRect();return [Math.ceil(r.width),Math.ceil(r.height)]})()") { r, _ in
+                c.resume(returning: (r as? [Double]) ?? [])
+            }
+        }
+        guard box.count == 2, box[0] > 20, box[1] > 20 else { return nil }
+        let sc = WKSnapshotConfiguration()
+        sc.rect = CGRect(x: 0, y: 0, width: min(box[0], 600), height: min(box[1], 420))
+        sc.snapshotWidth = NSNumber(value: Double(sc.rect.width) * 4) // 4 倍：打印清楚
+        let snap: UIImage? = await withCheckedContinuation { c in v.takeSnapshot(with: sc) { img, _ in c.resume(returning: img) } }
+        guard let cg = snap?.cgImage else { return nil }
+        return UIImage(cgImage: cg, scale: CGFloat(cg.width) / sc.rect.width, orientation: .up) // 逻辑尺寸 = 网页里的大小（1 像素 = 1pt），像素是 4 倍
+
+    }
+}

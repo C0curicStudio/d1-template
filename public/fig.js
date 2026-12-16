@@ -1,6 +1,7 @@
 // 题图：把 Claude 推题时给的画板描述画出来（和作图板同一套画法，单位=格，y 向上），或显示它给的 SVG。
 // 位置打磨：按内容自动裁边（留够标签的边距）、居中、按屏幕缩放（不超过半屏高），点的名字放在背离图形中心的一侧；点一下全屏放大看。
 const Fig = (() => {
+	let HI = 0; // 打印用：画布按这个倍数画（越大越清晰），0 = 按屏幕
 	const COL = { red: "#d64545", blue: "#2f6fed", green: "#3a8a4f", gray: "#8a8178", black: "#111" };
 	const isP = (v) => Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(+n));
 	const num2 = (v) => [+v[0], +v[1]];
@@ -69,7 +70,7 @@ const Fig = (() => {
 		if (!bb) return null;
 		const [x0, x1, y0, y1] = bb, W = (x1 - x0) * CELL, H = (y1 - y0) * CELL;
 		Object.assign(b, { objs: os, W, H, ox: -x0 * CELL, oy: y1 * CELL });
-		const s = Math.max(0.5, Math.min(maxW / W, maxH / H, sMax)), dpr = Math.min(devicePixelRatio || 1, 3) * (sMax > 2 ? 1.5 : 1);
+		const s = Math.max(0.5, Math.min(maxW / W, maxH / H, sMax)), dpr = HI ? Math.max(1, Math.min(HI, Math.sqrt(1.2e7 / (W * H * s * s)))) : Math.min(devicePixelRatio || 1, 3) * (sMax > 2 ? 1.5 : 1);
 		const cv = el("canvas", { width: Math.round(W * s * dpr), height: Math.round(H * s * dpr) });
 		const c = cv.getContext("2d");
 		c.setTransform(s * dpr, 0, 0, s * dpr, 0, 0);
@@ -98,7 +99,7 @@ const Fig = (() => {
 		const objs2 = os.map((o) => (o.pts ? { ...o, pts: o.pts.map(mv) } : o.p ? { ...o, p: mv(o.p) } : { ...o, a: mv(o.a), b: mv(o.b) }));
 		const W = (x1 - x0) * CCc + CCc, H = (y1 - y0) * CCc + CCc;
 		const b = Object.assign(Object.create(CircuitBoard.prototype), { objs: objs2, W, H, check: false, clean: true, stat: {} });
-		const s = Math.max(0.5, Math.min(maxW / W, maxH / H, sMax)), dpr = Math.min(devicePixelRatio || 1, 3) * (sMax > 2 ? 1.5 : 1);
+		const s = Math.max(0.5, Math.min(maxW / W, maxH / H, sMax)), dpr = HI ? Math.max(1, Math.min(HI, Math.sqrt(1.2e7 / (W * H * s * s)))) : Math.min(devicePixelRatio || 1, 3) * (sMax > 2 ? 1.5 : 1);
 		const cv = el("canvas", { width: Math.round(W * s * dpr), height: Math.round(H * s * dpr) }), c = cv.getContext("2d");
 		c.setTransform(s * dpr, 0, 0, s * dpr, 0, 0);
 		b.paint(c, false);
@@ -146,5 +147,25 @@ const Fig = (() => {
 		try { return JSON.parse(s); } catch {}
 		try { return JSON.parse(s.replace(/'/g, '"').replace(/,\s*([\]}])/g, "$1").replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":')); } catch { return null; }
 	}
-	return { view, parse };
+	/** 打印用题图：画布 6 倍分辨率（约 570dpi），SVG 本身是矢量；maxW/maxH 是纸上的大小（CSS 像素） */
+	function print(spec, maxW, maxH) {
+		if (!spec || typeof spec !== "object") return "";
+		HI = 6;
+		try {
+			const pic = spec.svg ? svgImg(spec) : draw(spec, maxW, maxH, 1.6);
+			if (!pic) return "";
+			if (spec.svg) pic.style.width = `min(100%, ${Math.min(spec.w || 480, maxW)}px)`;
+			return el("figure", { className: "qfig" }, pic);
+		} finally { HI = 0; }
+	}
+	/** 题目配图（真实图片，原图）：点一下放大 */
+	function imgs(urls) {
+		if (!Array.isArray(urls) || !urls.length) return "";
+		return el("div", { className: "qpics" }, ...urls.map((u) => el("img", { className: "qpic", src: u, alt: "配图", loading: "lazy", title: "点一下放大", onclick: (e) => {
+			e.stopPropagation();
+			const box = el("div", { className: "figzoom", onclick: () => box.remove() }, el("img", { src: u, style: "max-width:calc(100vw - 32px);max-height:82vh;background:#fff;border-radius:12px" }), el("p", { textContent: "点任意处关闭" }));
+			document.body.append(box);
+		} })));
+	}
+	return { view, parse, print, imgs };
 })();
