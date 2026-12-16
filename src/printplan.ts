@@ -22,7 +22,7 @@ export function cleanPlan(p: any, by: string): Plan | null {
 	const o = p.opts ?? {}, opts: NonNullable<Plan["opts"]> = {};
 	if ([1, 2].includes(+o.cols)) opts.cols = +o.cols;
 	if ([1, 2, 3].includes(+o.size)) opts.size = +o.size;
-	if (OPT.ans.includes(o.ans)) opts.ans = o.ans;
+	if (OPT.ans.includes(o.ans)) opts.ans = o.ans === "inline" ? "end" : o.ans; // 答案只放单独的答案页
 	if ([0, 3, 5, 8].includes(+o.lines)) opts.lines = +o.lines;
 	if (typeof o.name === "boolean") opts.name = o.name;
 	if (typeof o.page === "boolean") opts.page = o.page;
@@ -32,7 +32,7 @@ export const getPlan = async (db: D1Database): Promise<Plan | null> => { try { c
 export const setPlan = (db: D1Database, p: Plan | null) => p ? db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('print_plan', ?)").bind(JSON.stringify(p)).run() : db.prepare("DELETE FROM meta WHERE k = 'print_plan'").run();
 
 const SYS = `你是 Max，帮初三学生排 A4 练习卷。学生说需求，你从候选题里挑题、分组。只输出 JSON：
-{"title":"卷子标题","groups":[{"name":"组名（如 数学·选择题 / 物理·电路作图）","ids":[题id,…]}],"opts":{"cols":1|2,"size":1|2|3,"ans":"none|inline|end","lines":0|3|5|8,"page":true}}
+{"title":"卷子标题","groups":[{"name":"组名（如 数学·选择题 / 物理·电路作图）","ids":[题id,…]}],"opts":{"cols":1|2,"size":1|2|3,"ans":"none|end","lines":0|3|5|8,"page":true}}
 规则：只能用候选里的 id；同类题放同一组（按科目、题型或章节），每组之后会另起一页；学生没说的版式项省略；page=false 表示组之间不换页；组数≤12；学生说「全部/所有/都」就把符合的题全选（最多 100）；没说数量才限制在 30 题以内；有图的题（标「图」）要选。`;
 
 /** 学生用一句话说需求，Max 从题库里挑题并分组 */

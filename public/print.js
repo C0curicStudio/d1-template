@@ -19,7 +19,7 @@
 	seg("o-pic", "pic", [[0, "小"], [1, "中"], [2, "大"]]);
 	seg("o-cols", "cols", [[1, "单栏"], [2, "双栏"]]);
 	seg("o-size", "size", [[1, "小"], [2, "中"], [3, "大"]]);
-	seg("o-ans", "ans", [["none", "不带"], ["inline", "题后"], ["end", "末页答案"]]);
+	seg("o-ans", "ans", [["none", "不带"], ["end", "末页答案"]]); // 答案和解析只放在单独的答案页，不跟在题下面
 	seg("o-lines", "lines", [[0, "不留"], [3, "3 行"], [5, "5 行"], [8, "8 行"]]);
 	$("#title").oninput = $("#o-name").onchange = () => { opt.name = $("#o-name").checked; schedule(); };
 
@@ -160,6 +160,7 @@
 		if (p.title) $("#title").value = p.title;
 		const o = p.opts || {};
 		for (const k of ["cols", "size", "ans", "lines"]) if (o[k] !== undefined) opt[k] = o[k];
+		if (opt.ans === "inline") opt.ans = "end";
 		if (o.name !== undefined) { opt.name = o.name; $("#o-name").checked = o.name; }
 		opt.grp = "plan"; opt.page = o.page === undefined ? "subj" : o.page;
 		["cols", "size", "ans", "lines", "grp", "page"].forEach((k) => segs[k]?.());
