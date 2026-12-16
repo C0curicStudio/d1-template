@@ -425,6 +425,8 @@ const DRAW_DOC = `需要配图讲得更清楚时（几何、函数图像、受�
 电路（格点，y 向下）：{"circuit":1,"items":[{"t":"cell","a":[0,0],"b":[2,0]},{"t":"sw","a":[4,0],"b":[6,0],"on":1},{"t":"lamp","a":[6,2],"b":[6,4],"n":"L1"},{"t":"wire","pts":[[2,0],[4,0]]},{"t":"wire","pts":[[6,0],[6,2]]},{"t":"wire","pts":[[6,4],[0,4],[0,0]]}]}
  元件 t：cell 电源/sw 开关/lamp 灯/res 电阻/rheo 滑动变阻器/am 电流表/vm 电压表/motor/bell/led/fuse；横放或竖放；导线把各端连成回路。`;
 // 网站动作：学生明确要 Max 做事（清空、整理）时才附上；按钮点了先确认
+const PRINT_RE = /打印|排版|A4|卷子|试卷|印出来|印一/;
+const PRINT_DOC = `【打印】网站有 A4 排版打印页（[[去:/print]]）：支持分类、每类另起一页、带图高清打印。学生要打印/排卷子/把某科的题放进打印，就单独一行写 [[做:整理打印|需求原话]]（≤60字，如「物理的题全部，按题型分开」「数学选择题10道带答案」），网站确认后你会自动挑题、分好类放进打印页并跳过去。不要说「没有打印功能」，也不要叫学生手抄。`;
 const ACT_RE = /清|删|历史|记录|标记|文件夹|收件箱|照片|总结|整理|分类|复习|放回|日期|推迟|提前/;
 const ACT_DOC = `学生明确要你在网站上做事时才用（别主动做），单独一行写 [[做:动作]] 或 [[做:动作|参数]]，网站会先弹确认、数清楚数量再执行：
 [[做:清空标记]] 标记的题 · [[做:清空错题本]] · [[做:清空错题文件夹]] · [[做:清空照片收件箱]] · [[做:清空总结]] · [[做:整理错题]] · [[做:整理分类]] · [[做:清空历史记录]]（作答记录、总结、缓存；题和错题本都留着）
@@ -432,8 +434,7 @@ const ACT_DOC = `学生明确要你在网站上做事时才用（别主动做）
 [[做:清理题库|{"groups":[…]}]] 删题：先想清楚学生要删哪些，翻成条件组，组与组是「或」，组内同时满足。条件：subject 科目（数学/物理/化学/语文/道法/历史/英语）；topic 考点关键词；tags 题型标签，逗号分隔，可用 选择,填空,计算,解答,证明,作图,函数,电路,光路,受力,简答；pending:true 有待批改的作答；undone:true 没做过；done:true 做过。
 例：清掉待批改的题、数学题和物理作图题 → [[做:清理题库|{"groups":[{"pending":true},{"subject":"数学"},{"subject":"物理","tags":"作图,函数,电路,光路,受力,证明"}]}]]
 待批改的题默认保护，学生没说删待批改就别加 pending。学生说的范围含糊（如「那些没用的」）就先问清楚，不要猜着删。
-作答记录只有「清空历史记录」会删；整站清空不做。
-【打印】网站有 A4 排版打印页（[[去:/print]]）：支持分类、每类另起一页、带图高清打印。学生要打印/排卷子/把某科的题放进打印，就单独一行写 [[做:整理打印|需求原话]]（≤60字，如「物理的题全部，按题型分开」「数学选择题10道带答案」），网站确认后你会自动挑题、分好类放进打印页并跳过去。不要说「没有打印功能」，也不要叫学生手抄。`;
+作答记录只有「清空历史记录」会删；整站清空不做。`;
 const WEB_NOTE = "有“联网搜索结果”时优先依据结果回答，结尾写“来源：网站名”；结果不相关或没搜到就如实说，不编造。";
 
 // len：回答长短（s 简洁省额度 / m 标准 / l 详细）；pref：优先引擎（auto 自动 / ds 尽量 DeepSeek / cf 只用 Cloudflare）
@@ -519,7 +520,7 @@ export async function chat(env: Env, messages: Msg[], ctx: Ctx = {}, allow?: () 
 	const len = LEN[ctx.len ?? "m"] ?? LEN.m;
 	const drawing = DRAW_RE.test(q) || /题图/.test(c.text); // 和图有关：附上画图说明、多留输出
 	const bankText = c.text ? "" : bank;
-	let sys = [CHAT_SYS + (len[0] ? "\n" + len[0] : "") + (drawing ? "\n" + DRAW_DOC : "") + (NOTE_RE.test(q) ? "\n" + NOTE_DOC : "") + (ACT_RE.test(q) ? "\n" + ACT_DOC : ""), c.text || bankText, page].filter(Boolean).join("\n\n");
+	let sys = [CHAT_SYS + (len[0] ? "\n" + len[0] : "") + (drawing ? "\n" + DRAW_DOC : "") + (NOTE_RE.test(q) ? "\n" + NOTE_DOC : "") + (ACT_RE.test(q) ? "\n" + ACT_DOC : "") + (PRINT_RE.test(q) ? "\n" + PRINT_DOC : ""), c.text || bankText, page].filter(Boolean).join("\n\n");
 	// 同一个问题（常用按钮、同一页同一题）1 小时内问第二次直接用上次的回答，不花额度
 	const guard = await answerGuard(db, ctx); // 正在做（还没交）的题：拦截 Max 直接说出答案
 	const qkey = !guard && !fresh && !oneShot && messages.length === 1 ? "cq:" + (await digest(q + "\n" + sys)) : null; // 有拦截时不读不写缓存（缓存的是没拦过的原文）
